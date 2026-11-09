@@ -28,6 +28,7 @@ import (
 	"github.com/istio-ecosystem/sail-operator/pkg/istioversion"
 	. "github.com/istio-ecosystem/sail-operator/pkg/test/util/ginkgo"
 	"github.com/istio-ecosystem/sail-operator/resources"
+	"github.com/istio-ecosystem/sail-operator/tests/e2e/util/common"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -175,6 +176,7 @@ var _ = Describe("CRD Ownership", Label("library", "crd-ownership"), Ordered, fu
 				Namespace:      libraryNamespace,
 				Version:        istioversion.Default,
 				Revision:       "crdtest",
+				Values:         common.DualStackValues(nil),
 				ManageCRDs:     true,
 				IncludeAllCRDs: true,
 			})
@@ -241,6 +243,7 @@ var _ = Describe("CRD Ownership", Label("library", "crd-ownership"), Ordered, fu
 				Namespace:      libraryNamespace,
 				Version:        istioversion.Default,
 				Revision:       "crdtest",
+				Values:         common.DualStackValues(nil),
 				ManageCRDs:     true,
 				IncludeAllCRDs: true,
 			})
@@ -324,6 +327,7 @@ var _ = Describe("CRD Ownership", Label("library", "crd-ownership"), Ordered, fu
 				Namespace:      libraryNamespace,
 				Version:        istioversion.Default,
 				Revision:       "crdtest",
+				Values:         common.DualStackValues(nil),
 				ManageCRDs:     true,
 				IncludeAllCRDs: true,
 				OverwriteOLMManagedCRD: func(_ context.Context, _ *apiextensionsv1.CustomResourceDefinition) bool {

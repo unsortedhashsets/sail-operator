@@ -25,7 +25,6 @@ import (
 	"github.com/istio-ecosystem/sail-operator/chart"
 	"github.com/istio-ecosystem/sail-operator/pkg/config"
 	"github.com/istio-ecosystem/sail-operator/pkg/constants"
-	"github.com/istio-ecosystem/sail-operator/pkg/env"
 	"github.com/istio-ecosystem/sail-operator/pkg/install"
 	"github.com/istio-ecosystem/sail-operator/pkg/istioversion"
 	. "github.com/istio-ecosystem/sail-operator/pkg/test/util/ginkgo"
@@ -53,22 +52,8 @@ const (
 // installValues returns the install library defaults, made dual-stack on a dual-stack cluster.
 // These installs go through the install library rather than an Istio CR, so the hook in
 // kubectl.CreateFromString that makes every other control plane dual-stack never sees them.
-// Without this the suite would stand up a single-stack control plane on a dual-stack cluster -
-// the exact thing OSSM-15863 is about - and nothing would report it. Same settings the gateway
-// controller suite applies to its own install library overlay.
 func installValues(namespace string) *v1.Values {
-	values := install.GatewayAPIDefaults(namespace)
-	if env.Get("IP_FAMILY", "ipv4") != "dual" {
-		return values
-	}
-	values.Pilot.IpFamilyPolicy = ptr.Of("RequireDualStack")
-	values.Pilot.Env["ISTIO_DUAL_STACK"] = "true"
-	values.MeshConfig = &v1.MeshConfig{
-		DefaultConfig: &v1.MeshConfigProxyConfig{
-			ProxyMetadata: map[string]string{"ISTIO_DUAL_STACK": "true"},
-		},
-	}
-	return values
+	return common.DualStackValues(install.GatewayAPIDefaults(namespace))
 }
 
 var _ = Describe("Library Reconciliation", Label("library", "reconciliation"), Ordered, func() {
@@ -361,7 +346,7 @@ var _ = Describe("Library Reconciliation", Label("library", "reconciliation"), O
 
 			By(fmt.Sprintf("installing base version %s", baseVersion))
 			Expect(lib.Apply(install.Options{
-				Values:    install.GatewayAPIDefaults(namespace),
+				Values:    installValues(namespace),
 				Namespace: namespace,
 				Version:   baseVersion,
 				Revision:  revision,
@@ -396,7 +381,7 @@ var _ = Describe("Library Reconciliation", Label("library", "reconciliation"), O
 
 			By(fmt.Sprintf("upgrading to new version %s", newVersion))
 			Expect(lib.Apply(install.Options{
-				Values:    install.GatewayAPIDefaults(namespace),
+				Values:    installValues(namespace),
 				Namespace: namespace,
 				Version:   newVersion,
 				Revision:  revision,

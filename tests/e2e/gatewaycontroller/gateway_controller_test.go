@@ -101,13 +101,7 @@ var _ = Describe("Gateway Controller with Install Library", Label("gateway-contr
 			// cluster the startup probe fails with "connection refused" and the gateway never
 			// becomes available. The Istio CR gets the same settings on those clusters, see
 			// kubectl.CreateFromString - the install library bypasses that path.
-			if env.Get("IP_FAMILY", "ipv4") == "dual" {
-				overlay.Pilot.IpFamilyPolicy = ptr.Of("RequireDualStack")
-				overlay.Pilot.Env["ISTIO_DUAL_STACK"] = "true"
-				overlay.MeshConfig.DefaultConfig = &v1.MeshConfigProxyConfig{
-					ProxyMetadata: map[string]string{"ISTIO_DUAL_STACK": "true"},
-				}
-			}
+			common.DualStackValues(overlay)
 
 			merged, err := install.MergeValues(gatewayDefaults, overlay)
 			Expect(err).NotTo(HaveOccurred())

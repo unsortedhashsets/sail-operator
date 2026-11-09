@@ -27,6 +27,7 @@ import (
 	"github.com/istio-ecosystem/sail-operator/pkg/istioversion"
 	. "github.com/istio-ecosystem/sail-operator/pkg/test/util/ginkgo"
 	"github.com/istio-ecosystem/sail-operator/resources"
+	"github.com/istio-ecosystem/sail-operator/tests/e2e/util/common"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -71,6 +72,7 @@ var _ = Describe("CRD Downgrade Protection", Label("library", "crd-downgrade"), 
 				Namespace:      downgradeTestNamespace,
 				Version:        newVersion,
 				Revision:       "downgradetest",
+				Values:         common.DualStackValues(nil),
 				ManageCRDs:     true,
 				IncludeAllCRDs: true,
 			})
@@ -126,6 +128,7 @@ var _ = Describe("CRD Downgrade Protection", Label("library", "crd-downgrade"), 
 				Namespace:      downgradeTestNamespace,
 				Version:        baseVersion,
 				Revision:       "downgradetest",
+				Values:         common.DualStackValues(nil),
 				ManageCRDs:     true,
 				IncludeAllCRDs: true,
 			})
@@ -166,6 +169,7 @@ var _ = Describe("CRD Downgrade Protection", Label("library", "crd-downgrade"), 
 				Namespace:      downgradeTestNamespace,
 				Version:        newVersion,
 				Revision:       "downgradetest",
+				Values:         common.DualStackValues(nil),
 				ManageCRDs:     true,
 				IncludeAllCRDs: true,
 			})
