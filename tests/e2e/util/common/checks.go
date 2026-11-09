@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 
 	v1 "github.com/istio-ecosystem/sail-operator/api/v1"
 	"github.com/istio-ecosystem/sail-operator/pkg/kube"
@@ -47,25 +48,43 @@ func AwaitCondition[T ~string](ctx context.Context, condition T, key client.Obje
 			fmt.Sprintf("%s %q is not %s on %s; unexpected Condition", kind, key.Name, condition, cluster))
 	Success(fmt.Sprintf("%s %q is %s on %s", kind, key.Name, condition, cluster))
 
-	if istio, ok := obj.(*v1.Istio); ok && string(condition) == string(v1.IstioConditionReady) {
-		logIstiodIPFamilies(ctx, cl, istio)
+	// Check the IP families of every control plane the moment it comes up, whichever way it was
+	// installed: from an Istio CR, or straight from the charts by the install library (which
+	// produces no Istio CR, only an istiod Deployment and Service).
+	switch o := obj.(type) {
+	case *v1.Istio:
+		if string(condition) == string(v1.IstioConditionReady) {
+			checkIstiodIPFamilies(ctx, cl, o.Spec.Namespace, fmt.Sprintf("Istio %q", o.Name))
+		}
+	case *appsv1.Deployment:
+		if strings.HasPrefix(o.Name, "istiod") && string(condition) == string(appsv1.DeploymentAvailable) {
+			checkIstiodIPFamilies(ctx, cl, o.Namespace, fmt.Sprintf("Deployment %q", o.Name))
+		}
 	}
 }
 
-// logIstiodIPFamilies prints the IP families the istiod Service actually received. This is the
-// check that proves a dual-stack run really is dual-stack: the first entry of clusterIPs is the
-// primary family, so on an IPv6-primary cluster it must be an IPv6 address. Logged for every
-// control plane on every run - on a single-stack run it is the baseline to compare against.
-func logIstiodIPFamilies(ctx context.Context, cl client.Client, istio *v1.Istio) {
+// checkIstiodIPFamilies reports the IP families the istiod Service actually received, and on a
+// dual-stack cluster fails the spec if it did not get both.
+//
+// This is what makes a dual-stack run provably dual-stack. A control plane that silently came up
+// single-stack still passes every other assertion in every suite, so without this the only
+// symptom of a missed code path is a green run with no dual-stack coverage in it. Asserting here
+// means any future control-plane creation path that bypasses the hook in
+// kubectl.CreateFromString or common.DualStackValues fails loudly instead.
+//
+// The first entry of ipFamilies/clusterIPs is the primary family, so on an IPv6-primary cluster
+// it must be the IPv6 address. Logged on every run - on a single-stack run it is the baseline.
+func checkIstiodIPFamilies(ctx context.Context, cl client.Client, namespace, owner string) {
 	services := &corev1.ServiceList{}
-	// List by label rather than getting "istiod" by name, so revision-based and multi control
-	// plane installs (istiod-<revision>) are covered too.
-	if err := cl.List(ctx, services, client.InNamespace(istio.Spec.Namespace), client.MatchingLabels{"app": "istiod"}); err != nil {
-		kubectl.LogDualStack("WARNING: Istio %q is Ready but its istiod Service could not be listed: %v", istio.Name, err)
+	// List by label rather than getting "istiod" by name, so revision-based, multi control plane
+	// and install-library installs (istiod-<revision>) are covered too.
+	if err := cl.List(ctx, services, client.InNamespace(namespace), client.MatchingLabels{"app": "istiod"}); err != nil {
+		kubectl.LogDualStack("WARNING: %s is Ready but its istiod Service could not be listed: %v", owner, err)
 		return
 	}
 	if len(services.Items) == 0 {
-		kubectl.LogDualStack("WARNING: Istio %q is Ready but no istiod Service was found in namespace %q", istio.Name, istio.Spec.Namespace)
+		// Not an assertion: a remote-profile control plane legitimately has no istiod Service.
+		kubectl.LogDualStack("WARNING: %s is Ready but no istiod Service was found in namespace %q", owner, namespace)
 		return
 	}
 	for _, svc := range services.Items {
@@ -73,8 +92,17 @@ func logIstiodIPFamilies(ctx context.Context, cl client.Client, istio *v1.Istio)
 		if svc.Spec.IPFamilyPolicy != nil {
 			policy = string(*svc.Spec.IPFamilyPolicy)
 		}
-		kubectl.LogDualStack("Istio %q: Service %s/%s ipFamilyPolicy=%s ipFamilies=%v clusterIPs=%v (first = primary)",
-			istio.Name, svc.Namespace, svc.Name, policy, svc.Spec.IPFamilies, svc.Spec.ClusterIPs)
+		kubectl.LogDualStack("%s: Service %s/%s ipFamilyPolicy=%s ipFamilies=%v clusterIPs=%v (first = primary)",
+			owner, svc.Namespace, svc.Name, policy, svc.Spec.IPFamilies, svc.Spec.ClusterIPs)
+
+		if !IsDualStack() {
+			continue
+		}
+		Expect(svc.Spec.IPFamilies).To(HaveLen(2),
+			fmt.Sprintf("IP_FAMILY=dual but istiod Service %s/%s of %s is single-stack (ipFamilyPolicy=%s, ipFamilies=%v). "+
+				"The control plane was created without the dual-stack values, so this suite is not exercising dual-stack. "+
+				"Whatever created it has to go through kubectl.CreateFromString or common.DualStackValues.",
+				svc.Namespace, svc.Name, owner, policy, svc.Spec.IPFamilies))
 	}
 }
 
